@@ -41,13 +41,15 @@ class CompassTracker:
 
     def _request(self, method: str, path: str, body: dict | None = None) -> dict | None:
         url = f"{self.api_url}{path}"
+        if not url.startswith(("http://", "https://")):
+            raise ValueError(f"Unsupported URL scheme: {url}")
         data = json.dumps(body).encode() if body else None
         headers = {"Content-Type": "application/json"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
-        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)  # noqa: S310
         try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310
                 raw = resp.read()
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as e:
@@ -151,21 +153,20 @@ class CompassTracker:
             df.write_parquet(buf)
         else:
             df.to_parquet(buf, index=False)
-        import base64
-        b64 = base64.b64encode(buf.getvalue()).decode()
-        url = f"{self.api_url}/api/v1/cache/{key}"
         data = buf.getvalue()
+        url = f"{self.api_url}/api/v1/cache/{key}"
+        if not url.startswith(("http://", "https://")):
+            raise ValueError(f"Unsupported URL scheme: {url}")
         headers = {"Content-Type": "application/octet-stream"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
-        req = urllib.request.Request(url, data=data, headers=headers, method="PUT")
+        req = urllib.request.Request(url, data=data, headers=headers, method="PUT")  # noqa: S310
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                return json.loads(resp.read()) if resp.read() else {}
+            with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310
+                raw = resp.read()
+                return json.loads(raw) if raw else {}
         except Exception:
-            # Retry with fresh read
-            pass
-        return {}
+            return {}
 
 
 # Module-level singleton — flow scripts just do: from compass_sdk import tracker

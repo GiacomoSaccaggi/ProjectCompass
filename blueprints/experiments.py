@@ -5,10 +5,7 @@
 
 from __future__ import annotations
 
-import json
-from datetime import datetime, timezone
-
-from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, jsonify, redirect, render_template, request, url_for
 from sqlalchemy import func
 
 from blueprints.auth import require_role

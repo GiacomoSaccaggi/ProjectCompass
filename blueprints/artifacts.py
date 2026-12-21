@@ -9,10 +9,9 @@ import io
 import json
 from datetime import datetime, timezone
 
-from flask import Blueprint, Response, current_app, jsonify, redirect, render_template, request, send_file, session
+from flask import Blueprint, current_app, jsonify, render_template, request, send_file
 
-from blueprints.auth import require_role
-from models import Artifact, CacheEntry, Execution, db, log_action
+from models import Artifact, CacheEntry, db, log_action
 from utils.artifact_store import create_backend, file_checksum, guess_content_type
 
 artifacts_bp = Blueprint('artifacts', __name__)
@@ -54,7 +53,7 @@ def api_upload():
     backend = _backend()
     prefix = f"runs/{run_id}" if run_id else "uploads"
     key = f"{prefix}/{name}"
-    storage_path = backend.put(key, data)
+    storage_path = backend.put(key, data)  # noqa: F841
     checksum = file_checksum(data)
 
     art = Artifact(
