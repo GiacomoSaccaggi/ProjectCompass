@@ -69,7 +69,7 @@ connections: []
 # Kubernetes worker provisioning settings for isolated Flow execution.
 # Override via PC_WORKERS__PROVIDER, PC_WORKERS__DOCKER__IMAGE, etc.
 workers:
-  provider: docker  # "docker" | "external"
+  provider: docker  # "docker" | "external" | "python"
   auto_provision: true
   auto_cleanup: true
   docker:
@@ -85,6 +85,12 @@ workers:
     ensure_script: null
     release_script: null
     status_script: null
+  # For a custom provider, set `provider: python` and point to a class
+  # implementing utils.worker_provider.WorkerProvider:
+  # python:
+  #   class_path: "my_worker_provider:MyWorkerProvider"
+  #   options:
+  #     hosts: ["worker-01", "worker-02"]
 
 # Pipeline Builder step connectors. Built-in connectors (python_script, sql_query)
 # are available by default. Add custom container-based connectors below:

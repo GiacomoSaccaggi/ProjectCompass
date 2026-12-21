@@ -425,6 +425,7 @@ body {
     {% endif %}
     
     <form action="/setup/create-admin" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="form-group">
         <label for="username">Username</label>
         <input type="text" id="username" name="username" value="admin" required placeholder="Choose a username">
@@ -468,6 +469,7 @@ body {
     <p class="subtitle">Optional: Add a CSV file to get started</p>
     
     <form action="/setup/upload-data" method="post" enctype="multipart/form-data" id="upload-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="file-upload" id="drop-zone">
         <div class="file-upload-icon">📁</div>
         <p>Drag & drop a CSV file here<br>or click to browse</p>

@@ -10,7 +10,10 @@ from html import escape as escape_html
 from typing import TYPE_CHECKING
 
 import yaml
+from flask import has_request_context
+from flask_wtf.csrf import generate_csrf
 from jinja2 import Environment, FileSystemLoader
+from markupsafe import escape
 
 if TYPE_CHECKING:
     from utils.app_settings import PublicAppSettings
@@ -93,4 +96,41 @@ class HTMLUtils:
             for k, v in kwargs.items():
                 html_text = html_text.replace('{{ '+str(k)+' }}', str(v)).replace('{{'+str(k)+'}}', str(v))
             tmp_html_parts[html_k] = html_text.replace('\n/n', '\n')
+        if has_request_context() and 'head' in tmp_html_parts:
+            csrf_markup = f'''<meta name="csrf-token" content="{escape(generate_csrf())}">
+<script>
+(function () {{
+  const token = document.querySelector('meta[name="csrf-token"]').content;
+  document.addEventListener('submit', function (event) {{
+    const form = event.target;
+    if (form instanceof HTMLFormElement && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(form.method.toUpperCase())) {{
+      let field = form.querySelector('input[name="csrf_token"]');
+      if (!field) {{
+        field = document.createElement('input');
+        field.type = 'hidden';
+        field.name = 'csrf_token';
+        form.appendChild(field);
+      }}
+      field.value = token;
+    }}
+  }}, true);
+  document.addEventListener('htmx:configRequest', function (event) {{
+    event.detail.headers['X-CSRFToken'] = token;
+  }});
+  const originalFetch = window.fetch;
+  window.fetch = function (input, init) {{
+    const sourceRequest = input instanceof Request ? input : null;
+    const method = ((init && init.method) || (sourceRequest && sourceRequest.method) || 'GET').toUpperCase();
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {{
+      return originalFetch.call(this, input, init);
+    }}
+    const headers = new Headers((init && init.headers) || (sourceRequest && sourceRequest.headers) || {{}});
+    headers.set('X-CSRFToken', token);
+    return originalFetch.call(this, input, Object.assign({{}}, init || {{}}, {{headers: headers}}));
+  }};
+}})();
+</script>'''
+            tmp_html_parts['head'] = tmp_html_parts['head'].replace(
+                '</head>', f'{csrf_markup}</head>',
+            )
         return tmp_html_parts

@@ -48,3 +48,4 @@ Thumbs.db
 docker_compose/
 logs/
 *.lock
+!uv.lock

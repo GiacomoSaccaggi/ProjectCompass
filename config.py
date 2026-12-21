@@ -15,12 +15,14 @@ class Config:
     DB_CONNECTIONS_KEY = os.environ.get('DB_CONNECTIONS_KEY') or None
     DB_CONNECTIONS_MAX_ROWS = int(os.environ.get('DB_CONNECTIONS_MAX_ROWS', '100000'))
     SECRET_KEY = os.environ.get('SECRET_KEY', os.urandom(32).hex())
+    SECRET_KEY_IS_EPHEMERAL = not bool(os.environ.get('SECRET_KEY'))
     DEBUG = os.environ.get('FLASK_DEBUG', 'False').lower() == 'true'
     PORT = int(os.environ.get('PORT', 5000))
     USE_GITLAB_REPO = os.environ.get('USE_GITLAB_REPO', 'False').lower() == 'true'
     ADMIN_USERNAME = os.environ.get('ADMIN_USERNAME', 'admin')
     ADMIN_PASSWORD_HASH = os.environ.get('ADMIN_PASSWORD_HASH', '')
     API_AUTH_TOKEN = os.environ.get('API_AUTH_TOKEN', '')
+    COMPASS_PUBLIC_URL = os.environ.get('COMPASS_PUBLIC_URL', 'http://projectcompass:8080')
     PERMANENT_SESSION_LIFETIME = timedelta(hours=24)
     MITHRIL_HOST = os.environ.get('MITHRIL_HOST', 'http://localhost:16180')
     MITHRIL_EMBED_MODEL = os.environ.get('MITHRIL_EMBED_MODEL', 'gemini-embedding-exp-03-07')

@@ -2,6 +2,21 @@
 
 All notable changes to ProjectCompass will be documented in this file.
 
+## [Unreleased] - 2026-12-21
+
+### Security
+- Require session, Basic, or Bearer authentication for every API route except `/api/health`; protect browser forms with CSRF.
+- Restrict decrypted Vault values and secret mutations to administrators, and require an explicit stable session key in production Compose files.
+
+### Added
+- Add Experiments and Artifacts API coverage, flow SDK integration tests, and version reporting from package metadata.
+- Add dynamically loaded Python worker providers with an SSH example, a provider skeleton, and operator documentation.
+- Add a generic SSH/rsync deployment script configured through required environment variables.
+
+### Changed
+- Use frozen `uv.lock` dependencies for Docker and CI, and export `requirements.txt` from the project manifest.
+- Remove the unused XOR-based compression/encryption helpers and document the runtime API, Vault, worker, and SDK behavior.
+
 ## [2.7.3] - 2026-11-18
 
 ### Added

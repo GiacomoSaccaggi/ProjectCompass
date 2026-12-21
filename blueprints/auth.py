@@ -1,7 +1,7 @@
 from datetime import datetime
 from functools import wraps
 
-from flask import Blueprint, current_app, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from logging_config import logger
@@ -50,6 +50,8 @@ def require_role(*roles):
         def decorated(*args, **kwargs):
             role = _resolve_session_role()
             if role not in roles:
+                if request.path.startswith(('/api/', '/vault/api/')):
+                    return jsonify({'error': 'Forbidden'}), 403
                 return redirect(url_for('catalog.index'))
             return f(*args, **kwargs)
         return decorated
@@ -91,14 +93,19 @@ def require_login():
     ):
         return
 
-    # Evaluate Bearer or Basic Authorization headers on all routes (including /api/*)
+    is_api_request = (
+        path == '/api'
+        or path.startswith(('/api/', '/vault/api/'))
+    )
+    if path.rstrip('/') == '/api/health':
+        return
+
+    # Evaluate Bearer or Basic Authorization headers on all protected routes.
     auth_header = request.headers.get('Authorization', '')
     if auth_header.startswith('Bearer '):
         import hashlib
         import hmac
         import os
-
-        from flask import jsonify
 
         from models import ApiToken
         token = auth_header[7:].strip()
@@ -128,8 +135,6 @@ def require_login():
         return jsonify({'error': 'Invalid token'}), 401
 
     if auth_header.startswith('Basic ') or request.authorization is not None:
-        from flask import jsonify
-
         auth_obj = request.authorization
         uname = (auth_obj.username or '') if auth_obj else ''
         psw = (auth_obj.password or '') if auth_obj else ''
@@ -142,13 +147,12 @@ def require_login():
             return
         return jsonify({'error': 'Invalid basic credentials'}), 401
 
-    allowed = ('/login', '/static', '/health', '/api/', '/landing', '/setup')
+    allowed = ('/login', '/static', '/health', '/landing', '/setup')
     if any(path.startswith(p) for p in allowed):
         return
 
     if not session.get('authenticated'):
-        if request.is_json or 'application/json' in request.headers.get('Accept', ''):
-            from flask import jsonify
+        if is_api_request or request.is_json or 'application/json' in request.headers.get('Accept', ''):
             return jsonify({'error': 'Unauthorized'}), 401
         # First-time setup: if no users exist at all, show setup wizard
         if User.query.count() == 0:
