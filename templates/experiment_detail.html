@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html>
+{{ head|safe }}
+<body class="w3-light-grey">
+{{ top_container|safe }}
+{{ sidebar_menu|safe }}
+
+<div class="w3-main" style="margin-left:260px;margin-top:54px;">
+  <style>
+    .exp-hero { background:var(--mariner-wave-overlay),linear-gradient(135deg,#060d1a 0%,#0b1930 60%,#0e2240 100%);background-position:bottom center,center;background-repeat:no-repeat;background-size:100% 42px,cover;color:#f8fafc;padding:22px 28px 28px;border-bottom:2px solid rgba(251,191,36,0.42); }
+    .exp-hero h1 { margin:0;font-size:1.65rem;font-weight:800;color:#f8fafc !important; }
+    .exp-hero h1 i { color:#fbbf24;margin-right:8px; }
+    .exp-hero p { margin:4px 0 0;font-size:0.9rem;color:#cbd5e1; }
+    .exp-wrap { padding:20px 24px 32px;max-width:1500px;margin:0 auto; }
+    .cmp-table { border-collapse:collapse;width:100%;font-size:0.88rem; }
+    .cmp-table th { text-align:left;font-size:0.76rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--mariner-text-secondary);padding:10px 12px;border-bottom:2px solid var(--mariner-border);position:sticky;top:0;background:var(--mariner-card-bg,#fff);z-index:2; }
+    .cmp-table td { padding:10px 12px;border-bottom:1px solid var(--mariner-border);font-variant-numeric:tabular-nums; }
+    .cmp-table tr:hover { background:rgba(56,189,248,0.04); }
+    .cmp-best { font-weight:700;color:#22c55e; }
+    .metric-chart { width:100%;height:220px;margin-bottom:16px; }
+    .tab-btn { padding:8px 18px;border:none;cursor:pointer;font-weight:600;font-size:0.88rem;border-radius:8px 8px 0 0;background:transparent;color:var(--mariner-text-secondary); }
+    .tab-btn.active { background:var(--mariner-card-bg,#fff);color:var(--mariner-text-primary);border-bottom:2px solid #38bdf8; }
+  </style>
+
+  <header class="exp-hero">
+    <h1><i class="fa fa-flask"></i> {{ experiment.name }}</h1>
+    <p>{{ experiment.description or 'Experiment run comparison' }} — {{ runs|length }} run{{ 's' if runs|length != 1 }}</p>
+  </header>
+
+  <div class="exp-wrap">
+    <!-- Tab buttons -->
+    <div style="margin-bottom:0;border-bottom:1px solid var(--mariner-border);display:flex;gap:4px;">
+      <button class="tab-btn active" onclick="showTab('table',this)"><i class="fa fa-table"></i> Comparison</button>
+      <button class="tab-btn" onclick="showTab('charts',this)"><i class="fa fa-line-chart"></i> Metric Charts</button>
+    </div>
+
+    <!-- Comparison Table -->
+    <div id="tab-table" class="w3-card w3-white" style="border-radius:0 0 14px 14px;overflow-x:auto;">
+      {% if runs %}
+      <table class="cmp-table">
+        <thead>
+          <tr>
+            <th>Run</th>
+            <th>Flow</th>
+            <th>Status</th>
+            <th>Started</th>
+            <th>Duration</th>
+            {% for k in param_keys %}<th style="color:#a78bfa;">📋 {{ k }}</th>{% endfor %}
+            {% for k in metric_keys %}<th style="color:#38bdf8;">📊 {{ k }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for rd in runs %}
+          <tr>
+            <td><a href="/runs/{{ rd.run.id }}">#{{ rd.run.id }}</a></td>
+            <td>{{ rd.run.analysis_name }}</td>
+            <td>{% if rd.run.status == 'success' %}<span class="w3-badge w3-green">✓</span>{% elif rd.run.status == 'running' %}<span class="w3-badge w3-amber">⏳</span>{% else %}<span class="w3-badge w3-red">✗</span>{% endif %}</td>
+            <td>{{ rd.run.started_at.strftime('%m-%d %H:%M') if rd.run.started_at else '—' }}</td>
+            <td>{% if rd.run.finished_at and rd.run.started_at %}{% set d = rd.run.finished_at - rd.run.started_at %}{{ d.seconds // 60 }}m {{ d.seconds % 60 }}s{% else %}—{% endif %}</td>
+            {% for k in param_keys %}<td><code>{{ rd.params.get(k, '—') }}</code></td>{% endfor %}
+            {% for k in metric_keys %}<td id="m-{{ rd.run.id }}-{{ k }}">{{ '%.4f'|format(rd.metrics[k]) if k in rd.metrics else '—' }}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div style="padding:48px;text-align:center;color:#64748b;">
+        <i class="fa fa-info-circle" style="font-size:2rem;margin-bottom:12px;display:block;"></i>
+        No runs in this experiment yet. Associate runs via the SDK or API.
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Metric Charts -->
+    <div id="tab-charts" style="display:none;">
+      {% if metric_keys %}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:16px;margin-top:16px;">
+        {% for k in metric_keys %}
+        <div class="w3-card w3-white" style="border-radius:14px;padding:16px 20px;">
+          <h4 style="margin:0 0 8px;font-weight:700;"><i class="fa fa-line-chart" style="color:#38bdf8;margin-right:6px;"></i>{{ k }}</h4>
+          <canvas id="chart-{{ k }}" class="metric-chart"></canvas>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="w3-card w3-white" style="border-radius:14px;padding:48px;text-align:center;margin-top:16px;color:#64748b;">
+        No metrics logged yet.
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+function showTab(id, btn) {
+  document.getElementById('tab-table').style.display = id === 'table' ? '' : 'none';
+  document.getElementById('tab-charts').style.display = id === 'charts' ? '' : 'none';
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// Highlight best metric per column
+const metricKeys = {{ metric_keys|tojson }};
+const runIds = {{ runs|map(attribute='run')|map(attribute='id')|list|tojson }};
+metricKeys.forEach(k => {
+  let best = null, bestId = null;
+  runIds.forEach(rid => {
+    const cell = document.getElementById('m-' + rid + '-' + k);
+    if (cell && cell.textContent.trim() !== '—') {
+      const v = parseFloat(cell.textContent);
+      if (best === null || v > best) { best = v; bestId = rid; }
+    }
+  });
+  if (bestId) {
+    const cell = document.getElementById('m-' + bestId + '-' + k);
+    if (cell) cell.classList.add('cmp-best');
+  }
+});
+
+// Render metric charts
+const runData = {{ runs|tojson(indent=None) if false else '[]' }};
+{% for k in metric_keys %}
+(function() {
+  const canvas = document.getElementById('chart-{{ k }}');
+  if (!canvas) return;
+  const labels = [];
+  const values = [];
+  {% for rd in runs %}
+  {% if k in rd.metrics %}
+  labels.push('#{{ rd.run.id }}');
+  values.push({{ rd.metrics[k] }});
+  {% endif %}
+  {% endfor %}
+  new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels: labels.reverse(),
+      datasets: [{
+        label: '{{ k }}',
+        data: values.reverse(),
+        borderColor: '#38bdf8',
+        backgroundColor: 'rgba(56,189,248,0.1)',
+        fill: true,
+        tension: 0.3,
+        pointRadius: 5,
+        pointBackgroundColor: '#38bdf8',
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { title: { display: true, text: 'Run' } },
+        y: { title: { display: true, text: '{{ k }}' } }
+      }
+    }
+  });
+})();
+{% endfor %}
+</script>
+
+</body>
+</html>

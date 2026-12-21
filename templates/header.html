@@ -516,10 +516,14 @@
         {% if pc.features.pipeline_builder %}<a href="/pipeline_builder" class="w3-bar-item w3-button"><h5><i class="fa fa-sitemap fa-fw w3-margin-right"></i>Pipeline Builder</h5></a>{% endif %}
         {% if pc.features.schedules %}<a href="/schedules/" class="w3-bar-item w3-button"><h5><i class="fa fa-calendar fa-fw w3-margin-right"></i>Schedules</h5></a>{% endif %}
         {% if pc.features.executions %}<a href="/executions" class="w3-bar-item w3-button"><h5><i class="fa fa-history fa-fw w3-margin-right"></i>Executions</h5></a>{% endif %}
+        {% if pc.features.experiments %}<a href="/experiments" class="w3-bar-item w3-button"><h5><i class="fa fa-flask fa-fw w3-margin-right"></i>Experiments</h5></a>{% endif %}
+        {% if pc.features.experiments %}<a href="/models" class="w3-bar-item w3-button"><h5><i class="fa fa-cube fa-fw w3-margin-right"></i>Model Registry</h5></a>{% endif %}
+        {% if pc.features.artifacts %}<a href="/artifacts" class="w3-bar-item w3-button"><h5><i class="fa fa-archive fa-fw w3-margin-right"></i>Artifacts</h5></a>{% endif %}
 
         <div class="w3-container sidebar-section-label">
           <h5>ADMIN &amp; SYSTEM</h5>
         </div>
+        {% if pc.features.vault %}<a href="/vault" class="w3-bar-item w3-button"><h5><i class="fa fa-lock fa-fw w3-margin-right"></i>Secret Vault</h5></a>{% endif %}
         <a href="/settings" class="w3-bar-item w3-button"><h5><i class="fa fa-key fa-fw w3-margin-right"></i>API &amp; Settings</h5></a>
         <a href="/admin/users" class="w3-bar-item w3-button"><h5><i class="fa fa-users fa-fw w3-margin-right"></i>Users &amp; Roles</h5></a>
         <a href="/admin/metrics" class="w3-bar-item w3-button"><h5><i class="fa fa-line-chart fa-fw w3-margin-right"></i>Observability</h5></a>

@@ -688,9 +688,11 @@ class K8sFlowRunnerUtils(K8sClusterUtils):
             "set -e",
             "export HOME=/tmp",
             "export PATH=\"/tmp/.local/bin:$PATH\"",
-            "export PYTHONPATH=\"/tmp/.local/lib/python/site-packages:$PYTHONPATH\"",
+            "export PYTHONPATH=\"/workspace:/tmp/.local/lib/python/site-packages:$PYTHONPATH\"",
             "export PC_DATA_DIR=\"/tmp/pc_work/Saved_data\"",
             "mkdir -p /tmp/pc_work/Saved_data /tmp/pc_output/main",
+            "# Write compass_sdk.py from ConfigMap for flow script import",
+            "if [ -f /workspace/compass_sdk.py ]; then true; fi",
             "for f in /workspace/saved_data__*; do",
             "  if [ -f \"$f\" ]; then",
             "    cp \"$f\" \"/tmp/pc_work/Saved_data/${f#/workspace/saved_data__}\"",
@@ -822,6 +824,11 @@ class K8sFlowRunnerUtils(K8sClusterUtils):
             "requirements.txt": reqs_text,
             "entrypoint.sh": self._build_entrypoint_script(pip_requirements),
         }
+        # Inject compass_sdk.py so flow scripts can import it
+        sdk_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "compass_sdk.py")
+        if os.path.isfile(sdk_path):
+            with open(sdk_path, encoding="utf-8") as f_sdk:
+                cm_data["compass_sdk.py"] = f_sdk.read()
         cm_data.update(self._collect_saved_data_for_configmap(flow_name, code, skipped_warnings))
         return {
             "apiVersion": "v1",
@@ -897,6 +904,7 @@ class K8sFlowRunnerUtils(K8sClusterUtils):
             {"name": "PYTHONUNBUFFERED", "value": "1"},
             {"name": "FLOW_NAME", "value": flow_name},
             {"name": "FLOW_RUN_ID", "value": str(run_id)},
+            {"name": "COMPASS_RUN_ID", "value": str(run_id)},
             {"name": "FLOW_PARAMS_JSON", "value": json.dumps(parameters)},
             {"name": "FLOW_PARAMS_FILE", "value": "/workspace/params.json"},
             {"name": "PC_TOTAL_PODS", "value": str(total_pods)},
@@ -905,6 +913,13 @@ class K8sFlowRunnerUtils(K8sClusterUtils):
         ]
         if dockerfile_mode:
             env_list.append({"name": "PC_DATA_DIR", "value": "/app/Saved_data"})
+        # Compass SDK connectivity
+        compass_url = os.environ.get("COMPASS_API_URL", "").strip()
+        if compass_url:
+            env_list.append({"name": "COMPASS_API_URL", "value": compass_url})
+        compass_token = os.environ.get("API_AUTH_TOKEN", "").strip()
+        if compass_token:
+            env_list.append({"name": "COMPASS_API_TOKEN", "value": compass_token})
         # S3 artifact store credentials (MinIO)
         s3_endpoint = os.environ.get("PC_S3_ENDPOINT", "").strip()
         if s3_endpoint:
@@ -1278,6 +1293,32 @@ class K8sFlowRunnerUtils(K8sClusterUtils):
             resolved_secret_refs = list(flow_data.get("secret_refs") or [])
 
         parsed_env: dict[str, str] = self.parse_env_vars(env_vars)  # type: ignore[attr-defined]
+
+        # Inject Vault secrets as environment variables
+        vault_refs_raw = flow_data.get("vault_refs") or []
+        if isinstance(vault_refs_raw, str):
+            vault_refs_raw = [v.strip() for v in re.split(r"[\r\n,]+", vault_refs_raw) if v.strip()]
+        if vault_refs_raw:
+            try:
+                from models import VaultSecret
+                from utils.credential_vault import CredentialVault
+                data_dir = os.environ.get("DATA_DIR", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                vault = CredentialVault(
+                    os.environ.get("DB_CONNECTIONS_KEY"),
+                    os.path.join(data_dir, "tmp", ".db_connections.key"),
+                )
+                for ref_name in vault_refs_raw:
+                    secret = VaultSecret.query.filter_by(name=ref_name).first()
+                    if secret:
+                        try:
+                            decrypted = vault.decrypt(secret.value_encrypted)
+                            parsed_env[ref_name] = decrypted
+                        except Exception:
+                            logger.warning("Failed to decrypt vault secret '%s'", ref_name)
+                    else:
+                        logger.warning("Vault secret '%s' not found", ref_name)
+            except Exception as exc:
+                logger.warning("Could not load vault secrets: %s", exc)
         default_img = os.environ.get("K8S_DEFAULT_IMAGE", "python:3.11-slim")
         resolved_image = (image or "").strip() or str(flow_data.get("image") or default_img)
         namespace = self._k8s_namespace or os.environ.get("K8S_NAMESPACE", "default")

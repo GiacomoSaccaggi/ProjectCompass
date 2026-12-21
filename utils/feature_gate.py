@@ -30,6 +30,9 @@ class FeatureGate:
         'query_runner': ('/query_runner', '/query_results', '/save_query', '/api/query'),
         'db_connections': ('/connections',),
         'todo': ('/todo',),
+        'vault': ('/vault',),
+        'experiments': ('/experiments', '/models'),
+        'artifacts': ('/artifacts', '/api/v1/cache'),
     }
 
     def __init__(self, features: FeatureSettings) -> None:

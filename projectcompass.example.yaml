@@ -47,6 +47,9 @@ features:
   query_runner: false
   db_connections: false
   todo: false
+  vault: false
+  experiments: false
+  artifacts: false
 
 # Connection lists are YAML-only. Passwords and custom URIs can use
 # ${ENV_VAR} references and are encrypted when synchronized into the database.

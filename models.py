@@ -66,6 +66,7 @@ class Execution(db.Model):
     exit_code = db.Column(db.Integer)
     error_message = db.Column(db.Text)
     trigger_type = db.Column(db.String(20), default='manual')  # manual, scheduled
+    experiment_id = db.Column(db.Integer, db.ForeignKey('experiments.id'), nullable=True)
 
 
 class K8sWorkerNode(db.Model):
@@ -119,6 +120,104 @@ class FlowVersion(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     message = db.Column(db.String(500), default='')
 
+
+
+class Experiment(db.Model):
+    __tablename__ = 'experiments'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), unique=True, nullable=False)
+    description = db.Column(db.Text, default='')
+    created_at = db.Column(
+        db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False,
+    )
+
+
+class RunMetric(db.Model):
+    __tablename__ = 'run_metrics'
+    id = db.Column(db.Integer, primary_key=True)
+    execution_id = db.Column(db.Integer, db.ForeignKey('executions.id'), nullable=False)
+    key = db.Column(db.String(200), nullable=False)
+    value = db.Column(db.Float, nullable=False)
+    step = db.Column(db.Integer, default=0)
+    timestamp = db.Column(
+        db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False,
+    )
+
+
+class RunParam(db.Model):
+    __tablename__ = 'run_params'
+    id = db.Column(db.Integer, primary_key=True)
+    execution_id = db.Column(db.Integer, db.ForeignKey('executions.id'), nullable=False)
+    key = db.Column(db.String(200), nullable=False)
+    value = db.Column(db.String(500), nullable=False)
+
+
+class RunTag(db.Model):
+    __tablename__ = 'run_tags'
+    id = db.Column(db.Integer, primary_key=True)
+    execution_id = db.Column(db.Integer, db.ForeignKey('executions.id'), nullable=False)
+    key = db.Column(db.String(200), nullable=False)
+    value = db.Column(db.String(500), nullable=False)
+
+
+class ModelVersion(db.Model):
+    __tablename__ = 'model_versions'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), nullable=False, index=True)
+    version = db.Column(db.Integer, nullable=False)
+    execution_id = db.Column(db.Integer, db.ForeignKey('executions.id'), nullable=True)
+    artifact_path = db.Column(db.String(500))
+    stage = db.Column(db.String(20), default='none')
+    description = db.Column(db.Text, default='')
+    created_at = db.Column(
+        db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False,
+    )
+
+
+class Artifact(db.Model):
+    __tablename__ = 'artifacts'
+    id = db.Column(db.Integer, primary_key=True)
+    execution_id = db.Column(db.Integer, db.ForeignKey('executions.id'), nullable=True)
+    name = db.Column(db.String(200), nullable=False)
+    path = db.Column(db.String(500), nullable=False)
+    size_bytes = db.Column(db.BigInteger)
+    content_type = db.Column(db.String(100))
+    checksum = db.Column(db.String(64))
+    metadata_json = db.Column(db.Text)
+    created_at = db.Column(
+        db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False,
+    )
+    expires_at = db.Column(db.DateTime, nullable=True)
+
+
+class CacheEntry(db.Model):
+    __tablename__ = 'cache_entries'
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(200), nullable=False, index=True)
+    version = db.Column(db.String(50), nullable=False)
+    path = db.Column(db.String(500), nullable=False)
+    size_bytes = db.Column(db.BigInteger)
+    created_at = db.Column(
+        db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False,
+    )
+
+
+class VaultSecret(db.Model):
+    __tablename__ = 'vault_secrets'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), unique=True, nullable=False)
+    description = db.Column(db.Text, default='')
+    value_encrypted = db.Column(db.Text, nullable=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    created_at = db.Column(
+        db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False,
+    )
+    updated_at = db.Column(
+        db.DateTime,
+        default=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
+        onupdate=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
+        nullable=False,
+    )
 
 
 class AuditLog(db.Model):
@@ -179,6 +278,9 @@ def _ensure_execution_columns():
         for col_name, col_type in migrations:
             if col_name not in existing_cols:
                 db.session.execute(text(f"ALTER TABLE executions ADD COLUMN {col_name} {col_type}"))
+        # experiment_id link
+        if 'experiment_id' not in existing_cols:
+            db.session.execute(text("ALTER TABLE executions ADD COLUMN experiment_id INTEGER"))
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -240,6 +342,14 @@ def _salvage_and_reset_corrupt_sqlite(db_path: str) -> dict[str, tuple[list[str]
         'comments',
         'webhooks',
         'api_tokens',
+        'vault_secrets',
+        'experiments',
+        'run_metrics',
+        'run_params',
+        'run_tags',
+        'model_versions',
+        'artifacts',
+        'cache_entries',
     )
     corrupted = False
     conn = None

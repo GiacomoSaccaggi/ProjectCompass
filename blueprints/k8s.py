@@ -327,6 +327,11 @@ def flow_create_route() -> Response | tuple[Response, int] | str:
         if payload and "secret_refs" in payload
         else (request.form.get("secret_refs") or "")
     )
+    vault_refs = (
+        payload.get("vault_refs")
+        if payload and "vault_refs" in payload
+        else (request.form.get("vault_refs") or "")
+    )
     image = str((payload.get("image") if payload else request.form.get("image")) or "").strip()
     version_message = str(
         (payload.get("version_message") if payload else request.form.get("version_message")) or ""
@@ -348,6 +353,7 @@ def flow_create_route() -> Response | tuple[Response, int] | str:
             owner=owner,
             user_id=session.get("user_id"),
             version_message=version_message,
+            vault_refs=vault_refs,
             analysis_bundle_b64=analysis_bundle_b64,
             analysis_files=analysis_files,
         )
@@ -395,6 +401,11 @@ def flow_save_route(name: str) -> Response | tuple[Response, int] | str:
         if payload and "secret_refs" in payload
         else (request.form.get("secret_refs") or "")
     )
+    vault_refs = (
+        payload.get("vault_refs")
+        if payload and "vault_refs" in payload
+        else (request.form.get("vault_refs") or "")
+    )
     image = str((payload.get("image") if payload else request.form.get("image")) or "").strip()
     version_message = str(
         (payload.get("version_message") if payload else request.form.get("version_message")) or ""
@@ -416,6 +427,7 @@ def flow_save_route(name: str) -> Response | tuple[Response, int] | str:
             owner=owner,
             user_id=session.get("user_id"),
             version_message=version_message,
+            vault_refs=vault_refs,
             analysis_bundle_b64=analysis_bundle_b64,
             analysis_files=analysis_files,
         )

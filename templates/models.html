@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+{{ head|safe }}
+<body class="w3-light-grey">
+{{ top_container|safe }}
+{{ sidebar_menu|safe }}
+
+<div class="w3-main" style="margin-left:260px;margin-top:54px;">
+  <header style="background:var(--mariner-wave-overlay),linear-gradient(135deg,#060d1a 0%,#0b1930 60%,#0e2240 100%);background-position:bottom center,center;background-repeat:no-repeat;background-size:100% 42px,cover;color:#f8fafc;padding:22px 28px 28px;border-bottom:2px solid rgba(251,191,36,0.42);">
+    <h2 style="margin:0;font-size:1.65rem;font-weight:800;color:#f8fafc !important;"><i class="fa fa-cube" style="color:#fbbf24;margin-right:8px;"></i>Model Registry</h2>
+    <p style="margin:4px 0 0;font-size:0.9rem;color:#cbd5e1;">Track model versions, promote to staging or production.</p>
+  </header>
+  <div style="padding:20px 24px 32px;max-width:1360px;margin:0 auto;">
+    {% if models %}
+    {% for m in models %}
+    <div class="w3-card w3-white" style="border-radius:14px;margin-bottom:16px;overflow:hidden;">
+      <div style="padding:16px 20px;display:flex;align-items:center;justify-content:space-between;">
+        <div>
+          <h3 style="margin:0;font-weight:700;"><i class="fa fa-cube" style="color:#38bdf8;margin-right:6px;"></i>{{ m.name }}</h3>
+          <span style="font-size:0.85rem;color:#64748b;">{{ m.count }} version{{ 's' if m.count != 1 }} — latest: v{{ m.latest.version if m.latest else '?' }}</span>
+        </div>
+        <div>
+          {% if m.production %}
+          <span style="display:inline-block;padding:4px 14px;border-radius:20px;font-size:0.82rem;font-weight:600;background:#064e3b;color:#34d399;">🚀 Production: v{{ m.production.version }}</span>
+          {% endif %}
+        </div>
+      </div>
+      <table class="w3-table w3-bordered" style="font-size:0.88rem;">
+        <tr style="background:rgba(56,189,248,0.04);"><th>Version</th><th>Stage</th><th>Run</th><th>Artifact</th><th>Created</th><th>Description</th></tr>
+        {% set versions = [] %}
+        {% for v in m.latest.query.filter_by(name=m.name).order_by(m.latest.__class__.version.desc()).limit(10).all() if m.latest %}
+        <tr>
+          <td><b>v{{ v.version }}</b></td>
+          <td>
+            {% if v.stage == 'production' %}<span class="w3-badge w3-green">production</span>
+            {% elif v.stage == 'staging' %}<span class="w3-badge w3-amber">staging</span>
+            {% elif v.stage == 'archived' %}<span class="w3-badge w3-grey">archived</span>
+            {% else %}<span class="w3-badge w3-light-grey">none</span>{% endif %}
+          </td>
+          <td>{% if v.execution_id %}<a href="/runs/{{ v.execution_id }}">#{{ v.execution_id }}</a>{% else %}—{% endif %}</td>
+          <td><code style="font-size:0.8rem;">{{ v.artifact_path[:50] if v.artifact_path else '—' }}</code></td>
+          <td>{{ v.created_at.strftime('%Y-%m-%d %H:%M') if v.created_at else '—' }}</td>
+          <td>{{ v.description[:60] if v.description else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="w3-card w3-white w3-center" style="border-radius:14px;padding:48px;">
+      <i class="fa fa-cube" style="font-size:3rem;color:#cbd5e1;"></i>
+      <h3 style="margin-top:16px;color:#334155;">No models registered</h3>
+      <p style="color:#64748b;">Register models via the API: <code>POST /api/v1/models/</code></p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+</body>
+</html>

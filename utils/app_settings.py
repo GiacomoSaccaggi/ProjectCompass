@@ -96,10 +96,13 @@ class FeatureSettings:
     query_runner: bool
     db_connections: bool
     todo: bool
+    vault: bool
+    experiments: bool
+    artifacts: bool
 
     _FEATURE_KEYS: ClassVar[tuple[str, ...]] = (
         'ai_chat', 'rag', 'k8s', 'pipeline_builder', 'schedules', 'executions',
-        'rawgraphs', 'query_runner', 'db_connections', 'todo',
+        'rawgraphs', 'query_runner', 'db_connections', 'todo', 'vault', 'experiments', 'artifacts',
     )
 
     def is_enabled(self, key: str) -> bool:
@@ -314,6 +317,9 @@ class DefaultsSource(BaseSettingsSource):
                 'query_runner': False,
                 'db_connections': False,
                 'todo': False,
+                'vault': False,
+                'experiments': False,
+                'artifacts': False,
             },
             'connections': [],
             'workers': {

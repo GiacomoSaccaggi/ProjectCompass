@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html>
+{{ head|safe }}
+<body class="w3-light-grey">
+
+{{ top_container|safe }}
+{{ sidebar_menu|safe }}
+
+<div class="w3-main" style="margin-left:260px;margin-top:54px;">
+  <style>
+    .vault-hero {
+      background:
+        var(--mariner-wave-overlay),
+        linear-gradient(135deg, #060d1a 0%, #0b1930 60%, #0e2240 100%);
+      background-position: bottom center, center;
+      background-repeat: no-repeat;
+      background-size: 100% 42px, cover;
+      color: #f8fafc;
+      padding: 22px 28px 28px;
+      border-bottom: 2px solid rgba(251, 191, 36, 0.42);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .vault-hero h1 { margin: 0; font-size: 1.65rem; font-weight: 800; color: #f8fafc !important; }
+    .vault-hero h1 i { color: #fbbf24; margin-right: 8px; }
+    .vault-hero p { margin: 4px 0 0 0; font-size: 0.9rem; color: #cbd5e1; }
+    .vault-wrap { padding: 20px 24px 32px; max-width: 1360px; margin: 0 auto; }
+    .vault-table { border-collapse: collapse; width: 100%; }
+    .vault-table th { text-align: left; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--mariner-text-secondary); padding: 10px 14px; border-bottom: 2px solid var(--mariner-border); }
+    .vault-table td { padding: 12px 14px; border-bottom: 1px solid var(--mariner-border); vertical-align: middle; }
+    .vault-table tr:hover { background: rgba(56, 189, 248, 0.04); }
+    .vault-masked { font-family: monospace; color: #64748b; letter-spacing: 2px; }
+    .vault-btn { border: none; cursor: pointer; padding: 6px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; }
+    .vault-btn-copy { background: #0e2240; color: #38bdf8; }
+    .vault-btn-copy:hover { background: #163158; }
+    .vault-btn-del { background: #2d0a0a; color: #f87171; }
+    .vault-btn-del:hover { background: #3b1111; }
+    .vault-modal-bg { display:none; position:fixed; z-index:100; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.6); }
+    .vault-modal { background: var(--mariner-card-bg, #fff); border-radius: 14px; max-width: 540px; margin: 10vh auto; padding: 28px; box-shadow: 0 8px 32px rgba(0,0,0,0.3); }
+    .vault-modal h3 { margin: 0 0 18px 0; font-weight: 700; }
+    .vault-modal label { display: block; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px; color: var(--mariner-text-secondary); margin-top: 14px; }
+    .vault-modal input, .vault-modal textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--mariner-border); border-radius: 8px; font-size: 0.95rem; background: var(--mariner-input-bg, #f8fafc); color: var(--mariner-text-primary); }
+    .vault-modal textarea { min-height: 100px; font-family: monospace; resize: vertical; }
+    .vault-modal-actions { margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end; }
+  </style>
+
+  <header class="vault-hero">
+    <div>
+      <h1><i class="fa fa-lock"></i> Secret Vault</h1>
+      <p>Encrypted key-value secrets, injectable into flows as environment variables.</p>
+    </div>
+    <div>
+      <button type="button" onclick="openVaultModal()" class="w3-button w3-blue w3-round" style="border-radius:10px;">
+        <i class="fa fa-plus"></i> New secret
+      </button>
+    </div>
+  </header>
+
+  <div class="vault-wrap">
+    {% if secrets %}
+    <div class="w3-card w3-white" style="border-radius:14px;overflow:hidden;">
+      <table class="vault-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Description</th>
+            <th>Value</th>
+            <th>Created</th>
+            <th>Updated</th>
+            <th style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in secrets %}
+          <tr>
+            <td style="font-weight:600;">{{ s.name }}</td>
+            <td>{{ s.description or '—' }}</td>
+            <td><span class="vault-masked">••••••••</span></td>
+            <td style="font-size:0.85rem;color:#64748b;">{{ s.created_at.strftime('%Y-%m-%d %H:%M') if s.created_at else '—' }}</td>
+            <td style="font-size:0.85rem;color:#64748b;">{{ s.updated_at.strftime('%Y-%m-%d %H:%M') if s.updated_at else '—' }}</td>
+            <td style="text-align:right;white-space:nowrap;">
+              <button class="vault-btn vault-btn-copy" onclick="copySecret('{{ s.name }}')" title="Copy value to clipboard"><i class="fa fa-clipboard"></i></button>
+              <button class="vault-btn vault-btn-copy" onclick="editSecret('{{ s.name }}', '{{ s.description|e }}')" title="Edit"><i class="fa fa-pencil"></i></button>
+              <form method="post" action="/vault/delete/{{ s.name }}" style="display:inline;" onsubmit="return confirm('Delete secret \'{{ s.name }}\'?');">
+                <button type="submit" class="vault-btn vault-btn-del" title="Delete"><i class="fa fa-trash"></i></button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="w3-card w3-white w3-center" style="border-radius:14px;padding:48px;">
+      <i class="fa fa-lock" style="font-size:3rem;color:#cbd5e1;"></i>
+      <h3 style="margin-top:16px;color:#334155;">No secrets yet</h3>
+      <p style="color:#64748b;">Create your first secret to inject credentials into flows.</p>
+      <button type="button" onclick="openVaultModal()" class="w3-button w3-blue w3-round" style="border-radius:10px;margin-top:12px;">
+        <i class="fa fa-plus"></i> Create secret
+      </button>
+    </div>
+    {% endif %}
+
+    <div style="margin-top:20px;padding:16px 20px;background:var(--mariner-card-bg,#fff);border-radius:12px;border:1px solid var(--mariner-border);">
+      <h4 style="margin:0 0 8px 0;font-weight:700;"><i class="fa fa-info-circle" style="color:#38bdf8;margin-right:6px;"></i>Usage in Flows</h4>
+      <p style="font-size:0.88rem;color:#64748b;margin:0;">
+        Add secret names to a flow's <strong>Vault Refs</strong> field (comma-separated).
+        Each secret is injected as an environment variable named after the secret key.
+        In your flow script: <code>import os; password = os.environ["my_secret"]</code>
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- Create / Edit Modal -->
+<div id="vault-modal-bg" class="vault-modal-bg" onclick="if(event.target===this)closeVaultModal()">
+  <div class="vault-modal">
+    <h3 id="vault-modal-title"><i class="fa fa-lock" style="color:#fbbf24;margin-right:8px;"></i>New secret</h3>
+    <form method="post" action="/vault/save" id="vault-form">
+      <label for="vault-name">Name</label>
+      <input id="vault-name" name="name" required placeholder="e.g. db_password" autocomplete="off">
+
+      <label for="vault-desc">Description</label>
+      <input id="vault-desc" name="description" placeholder="Optional description">
+
+      <label for="vault-value">Value</label>
+      <textarea id="vault-value" name="value" required placeholder='Plain text, JSON object, or any string'></textarea>
+
+      <div class="vault-modal-actions">
+        <button type="button" onclick="closeVaultModal()" class="w3-button w3-round" style="border-radius:8px;">Cancel</button>
+        <button type="submit" class="w3-button w3-blue w3-round" style="border-radius:8px;"><i class="fa fa-save"></i> Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function openVaultModal(name, desc) {
+  document.getElementById('vault-name').value = name || '';
+  document.getElementById('vault-desc').value = desc || '';
+  document.getElementById('vault-value').value = '';
+  document.getElementById('vault-modal-title').innerHTML =
+    '<i class="fa fa-lock" style="color:#fbbf24;margin-right:8px;"></i>' + (name ? 'Edit secret' : 'New secret');
+  document.getElementById('vault-name').readOnly = !!name;
+  document.getElementById('vault-modal-bg').style.display = 'block';
+}
+
+function editSecret(name, desc) {
+  openVaultModal(name, desc);
+}
+
+function closeVaultModal() {
+  document.getElementById('vault-modal-bg').style.display = 'none';
+}
+
+function copySecret(name) {
+  fetch('/vault/api/v1/secrets/' + name)
+    .then(r => r.json())
+    .then(data => {
+      const val = typeof data.value === 'string' ? data.value : JSON.stringify(data.value);
+      navigator.clipboard.writeText(val).then(() => {
+        const btn = event.target.closest('button');
+        const orig = btn.innerHTML;
+        btn.innerHTML = '<i class="fa fa-check"></i>';
+        setTimeout(() => btn.innerHTML = orig, 1200);
+      });
+    })
+    .catch(() => alert('Failed to copy secret'));
+}
+</script>
+
+</body>
+</html>

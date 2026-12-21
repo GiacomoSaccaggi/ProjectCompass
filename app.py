@@ -151,6 +151,7 @@ def create_app(config_class: type = Config) -> Flask:
     from blueprints.data import data_bp
     from blueprints.k8s import k8s_bp
     from blueprints.rag import rag_bp
+    from blueprints.vault import vault_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(catalog_bp)
@@ -160,6 +161,13 @@ def create_app(config_class: type = Config) -> Flask:
     app.register_blueprint(api_bp)
     app.register_blueprint(rag_bp)
     app.register_blueprint(k8s_bp)
+    app.register_blueprint(vault_bp)
+
+    from blueprints.experiments import experiments_bp
+    app.register_blueprint(experiments_bp)
+
+    from blueprints.artifacts import artifacts_bp
+    app.register_blueprint(artifacts_bp)
 
     # Scheduler with file-lock leader election across Gunicorn workers
     if 'SCHEDULER_JOBSTORES' not in app.config:

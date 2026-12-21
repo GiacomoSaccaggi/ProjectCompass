@@ -844,6 +844,7 @@ class AnalysisUtils(GitSyncUtils):
         user_id: int | None = None,
         version_message: str = "",
         product: str = "k0s Flow",
+        vault_refs: str | list[str] | None = None,
         analysis_bundle_b64: str | bytes | None = None,
         analysis_files: dict[str, str] | None = None,
         analysis_source_dir: str | None = None,
@@ -905,6 +906,15 @@ class AnalysisUtils(GitSyncUtils):
             parsed_secret_refs = self.parse_secret_refs(existing_cfg.get("secret_refs"))
         else:
             parsed_secret_refs = self.parse_secret_refs(secret_refs)
+        if vault_refs is None and "vault_refs" in existing_cfg:
+            resolved_vault_refs = list(existing_cfg.get("vault_refs") or [])
+        elif vault_refs is not None:
+            resolved_vault_refs = (
+                [v.strip() for v in vault_refs.split(",") if v.strip()]
+                if isinstance(vault_refs, str) else list(vault_refs)
+            )
+        else:
+            resolved_vault_refs = []
         resolved_env_keys = (
             sorted(parsed_env.keys())
             if parsed_env
@@ -929,6 +939,7 @@ class AnalysisUtils(GitSyncUtils):
             "pip_requirements": parsed_reqs,
             "env_keys": resolved_env_keys,
             "secret_refs": parsed_secret_refs,
+            "vault_refs": resolved_vault_refs,
             "image": resolved_image,
             "owner": owner,
             "updated_at": datetime.datetime.utcnow().isoformat(),

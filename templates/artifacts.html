@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+{{ head|safe }}
+<body class="w3-light-grey">
+{{ top_container|safe }}
+{{ sidebar_menu|safe }}
+
+<div class="w3-main" style="margin-left:260px;margin-top:54px;">
+  <style>
+    .art-hero { background:var(--mariner-wave-overlay),linear-gradient(135deg,#060d1a 0%,#0b1930 60%,#0e2240 100%);background-position:bottom center,center;background-repeat:no-repeat;background-size:100% 42px,cover;color:#f8fafc;padding:22px 28px 28px;border-bottom:2px solid rgba(251,191,36,0.42);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px; }
+    .art-hero h1 { margin:0;font-size:1.65rem;font-weight:800;color:#f8fafc !important; }
+    .art-hero h1 i { color:#fbbf24;margin-right:8px; }
+    .art-hero p { margin:4px 0 0;font-size:0.9rem;color:#cbd5e1; }
+    .art-wrap { padding:20px 24px 32px;max-width:1360px;margin:0 auto; }
+    .art-table { border-collapse:collapse;width:100%;font-size:0.88rem; }
+    .art-table th { text-align:left;font-size:0.76rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--mariner-text-secondary);padding:10px 14px;border-bottom:2px solid var(--mariner-border); }
+    .art-table td { padding:10px 14px;border-bottom:1px solid var(--mariner-border); }
+    .art-table tr:hover { background:rgba(56,189,248,0.04); }
+    .art-size { font-variant-numeric:tabular-nums;color:#64748b; }
+    .art-btn { border:none;cursor:pointer;padding:5px 12px;border-radius:8px;font-size:0.82rem;font-weight:600;text-decoration:none;display:inline-block; }
+    .art-dl { background:#0e2240;color:#38bdf8; }
+    .art-dl:hover { background:#163158; }
+    .art-del { background:#2d0a0a;color:#f87171; }
+    .art-del:hover { background:#3b1111; }
+  </style>
+
+  <header class="art-hero">
+    <div>
+      <h1><i class="fa fa-archive"></i> Artifact Store</h1>
+      <p>Browse, download, and manage artifacts produced by flow runs.
+        {% if filter_run_id %}Filtered: Run #{{ filter_run_id }} — <a href="/artifacts" style="color:#38bdf8;">show all</a>{% endif %}
+      </p>
+    </div>
+  </header>
+
+  <div class="art-wrap">
+    {% if artifacts %}
+    <div class="w3-card w3-white" style="border-radius:14px;overflow:hidden;">
+      <table class="art-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Run</th>
+            <th>Type</th>
+            <th>Size</th>
+            <th>Created</th>
+            <th style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in artifacts %}
+          <tr>
+            <td style="font-weight:600;"><i class="fa fa-file-o" style="color:#38bdf8;margin-right:6px;"></i>{{ a.name }}</td>
+            <td>{% if a.execution_id %}<a href="/runs/{{ a.execution_id }}">#{{ a.execution_id }}</a>{% else %}—{% endif %}</td>
+            <td><code style="font-size:0.8rem;">{{ a.content_type or '?' }}</code></td>
+            <td class="art-size">{% if a.size_bytes %}{{ "%.1f"|format(a.size_bytes / 1024) }} KB{% else %}—{% endif %}</td>
+            <td style="font-size:0.85rem;color:#64748b;">{{ a.created_at.strftime('%Y-%m-%d %H:%M') if a.created_at else '—' }}</td>
+            <td style="text-align:right;white-space:nowrap;">
+              <a href="/api/v1/artifacts/{{ a.id }}/download" class="art-btn art-dl"><i class="fa fa-download"></i> Download</a>
+              <form method="post" action="/api/v1/artifacts/{{ a.id }}" style="display:inline;" onsubmit="return confirm('Delete artifact?');">
+                <input type="hidden" name="_method" value="DELETE">
+                <button type="button" class="art-btn art-del" onclick="fetch('/api/v1/artifacts/{{ a.id }}',{method:'DELETE'}).then(()=>location.reload())"><i class="fa fa-trash"></i></button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="w3-card w3-white w3-center" style="border-radius:14px;padding:48px;">
+      <i class="fa fa-archive" style="font-size:3rem;color:#cbd5e1;"></i>
+      <h3 style="margin-top:16px;color:#334155;">No artifacts yet</h3>
+      <p style="color:#64748b;">Artifacts are created when flows produce output files or via the API.</p>
+    </div>
+    {% endif %}
+
+    <div style="margin-top:20px;padding:16px 20px;background:var(--mariner-card-bg,#fff);border-radius:12px;border:1px solid var(--mariner-border);">
+      <h4 style="margin:0 0 8px;font-weight:700;"><i class="fa fa-info-circle" style="color:#38bdf8;margin-right:6px;"></i>Usage in Flows</h4>
+      <p style="font-size:0.88rem;color:#64748b;margin:0;">
+        Upload artifacts from your flow script: <code>tracker.log_artifact("output.csv", "/tmp/pc_output/output.csv")</code><br>
+        Cache datasets: <code>tracker.cache_dataframe("cleaned_data", df)</code> — versioned automatically.
+      </p>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

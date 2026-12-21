@@ -665,7 +665,10 @@ def test_cloud_agnostic_codebase_audit() -> None:
 
     current_file = Path(__file__).resolve()
     # k8s_utils.py uses boto3 for the S3 artifact store (MinIO) — not a cloud-vendor lock-in
-    s3_exempt = {(project_root / "utils" / "k8s_utils.py").resolve()}
+    s3_exempt = {
+        (project_root / "utils" / "k8s_utils.py").resolve(),
+        (project_root / "utils" / "artifact_store.py").resolve(),
+    }
     violations: list[str] = []
     for file_path in scan_Targets:
         if file_path.resolve() == current_file or file_path.resolve() in s3_exempt or not file_path.is_file():
