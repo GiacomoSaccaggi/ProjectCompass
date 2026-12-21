@@ -152,12 +152,24 @@ class ExternalWorkerSettings:
 
 
 @dataclass(frozen=True)
+class PythonWorkerSettings:
+    """Configure a Python class that implements the worker provider contract."""
+
+    class_path: str | None = None
+    options: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, 'options', MappingProxyType(dict(self.options)))
+
+
+@dataclass(frozen=True)
 class WorkerSettings:
     """Hold k0s worker provider selection and provider-specific settings."""
 
     provider: str = 'docker'
     docker: DockerWorkerSettings = field(default_factory=DockerWorkerSettings)
     external: ExternalWorkerSettings = field(default_factory=ExternalWorkerSettings)
+    python: PythonWorkerSettings = field(default_factory=PythonWorkerSettings)
     auto_provision: bool = True
     auto_cleanup: bool = True
 
@@ -341,6 +353,10 @@ class DefaultsSource(BaseSettingsSource):
                     'release_script': None,
                     'status_script': None,
                 },
+                'python': {
+                    'class_path': None,
+                    'options': {},
+                },
             },
             'connectors': [
                 {
@@ -512,7 +528,7 @@ class SettingsLoader:
     _SENSITIVE_EXTRA_KEYS = {
         'password', 'passwd', 'pwd', 'secret', 'token', 'key', 'api_key', 'access_key',
     }
-    _WORKER_PROVIDERS = {'docker', 'external'}
+    _WORKER_PROVIDERS = {'docker', 'external', 'python'}
     _CONNECTOR_PARAM_TYPES = {
         'text', 'number', 'checkbox', 'select', 'textarea',
         'code', 'boolean', 'int', 'float', 'string', 'columns',
@@ -569,6 +585,8 @@ class SettingsLoader:
 
     def _warn_unknown_keys(self, values: Mapping[str, Any], schema: Mapping[str, Any], prefix: str = '') -> None:
         """Log unknown configuration keys without including their values."""
+        if prefix == 'workers.python.options':
+            return
         for key, value in values.items():
             dotted_key = f'{prefix}.{key}' if prefix else str(key)
             if key not in schema:
@@ -711,7 +729,7 @@ class SettingsLoader:
         provider = self._required_string(raw_workers, 'provider', 'workers').strip().lower()
         if provider not in self._WORKER_PROVIDERS:
             raise SettingsValidationError(
-                'workers.provider: expected "docker" or "external".',
+                'workers.provider: expected "docker", "external" or "python".',
             )
 
         docker_values = self._require_mapping(raw_workers, 'docker', 'workers')
@@ -766,10 +784,41 @@ class SettingsLoader:
                 external_values.get('status_script'), 'workers.external.status_script',
             ),
         )
+        python_values = self._require_mapping(raw_workers, 'python', 'workers')
+        raw_class_path = self._optional_string(
+            python_values.get('class_path'), 'workers.python.class_path',
+        )
+        class_path = raw_class_path.strip() if raw_class_path is not None else None
+        class_path = class_path or None
+        if provider == 'python' and class_path is None:
+            raise SettingsValidationError('workers.python.class_path: required when provider is "python".')
+        if class_path is not None:
+            module_name, separator, class_name = class_path.partition(':')
+            module_parts = module_name.split('.')
+            if (
+                not separator
+                or ':' in class_name
+                or not module_parts
+                or not all(part.isidentifier() for part in module_parts)
+                or not class_name.isidentifier()
+            ):
+                raise SettingsValidationError(
+                    'workers.python.class_path: expected a valid "module:Class" path.',
+                )
+        raw_options = python_values.get('options', {})
+        if not isinstance(raw_options, Mapping):
+            raise SettingsValidationError('workers.python.options: expected a mapping.')
+        if any(not isinstance(key, str) or not key.strip() for key in raw_options):
+            raise SettingsValidationError('workers.python.options: keys must be non-empty strings.')
+        python_settings = PythonWorkerSettings(
+            class_path=class_path,
+            options=raw_options,
+        )
         return WorkerSettings(
             provider=provider,
             docker=docker_settings,
             external=external_settings,
+            python=python_settings,
             auto_provision=auto_provision,
             auto_cleanup=auto_cleanup,
         )

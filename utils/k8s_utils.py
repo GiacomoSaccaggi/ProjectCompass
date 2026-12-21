@@ -914,9 +914,12 @@ class K8sFlowRunnerUtils(K8sClusterUtils):
         if dockerfile_mode:
             env_list.append({"name": "PC_DATA_DIR", "value": "/app/Saved_data"})
         # Compass SDK connectivity
-        compass_url = os.environ.get("COMPASS_API_URL", "").strip()
-        if compass_url:
-            env_list.append({"name": "COMPASS_API_URL", "value": compass_url})
+        compass_url = (
+            os.environ.get("COMPASS_PUBLIC_URL", "").strip()
+            or os.environ.get("COMPASS_API_URL", "").strip()
+            or "http://projectcompass:8080"
+        )
+        env_list.append({"name": "COMPASS_API_URL", "value": compass_url})
         compass_token = os.environ.get("API_AUTH_TOKEN", "").strip()
         if compass_token:
             env_list.append({"name": "COMPASS_API_TOKEN", "value": compass_token})

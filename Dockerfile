@@ -1,4 +1,5 @@
 FROM python:3.12-slim
+COPY --from=ghcr.io/astral-sh/uv:0.11.1 /uv /uvx /bin/
 
 EXPOSE 8080
 ENV FLASK_ENV=production
@@ -7,6 +8,9 @@ ENV PORT=8080
 ENV DATA_DIR=/app/data
 
 WORKDIR /app
+ENV PATH="/app/.venv/bin:${PATH}"
+ENV UV_COMPILE_BYTECODE=1
+ENV UV_LINK_MODE=copy
 RUN mkdir -p /app/data log Analyses Saved_data Saved_queries templates static utils blueprints tmp
 
 # Install system dependencies + Docker CLI (for building flow images)
@@ -15,17 +19,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl \
        | tar xz --strip-components=1 -C /usr/local/bin docker/docker \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -r requirements.txt
+# Install the locked runtime dependencies from the project manifest.
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
 
 # Copy application files
-COPY app.py basefun.py config.py logging_config.py models.py run.py ./
-COPY pyproject.toml ./
+COPY app.py basefun.py compass_sdk.py config.py logging_config.py models.py run.py ./
 COPY templates/ templates/
 COPY static/ static/
 COPY utils/ utils/
 COPY blueprints/ blueprints/
+COPY examples/ examples/
 COPY Saved_data/ Saved_data/
 COPY Analyses/ Analyses/
 COPY scripts/ scripts/

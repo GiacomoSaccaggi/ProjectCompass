@@ -24,6 +24,7 @@ dependencies = [
     "connectorx>=0.4.6",
     "cryptography>=50.0.2",
     "pyarrow>=24.0.0",
+    "boto3>=1.35.0",
 ]
 
 [tool.ruff]

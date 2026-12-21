@@ -8,15 +8,36 @@ import fcntl
 import os
 from typing import IO
 
-from flask import Flask
+from flask import Flask, request, session
 from flask_apscheduler import APScheduler
 from flask_cors import CORS
+from flask_wtf.csrf import CSRFProtect
 
 from basefun import ProjectCompass
 from config import Config
 from logging_config import setup_logging
 from utils.app_settings import PublicAppSettings, SettingsLoader
 from utils.feature_gate import FeatureGate
+from utils.package_version import get_package_version
+
+
+class AuthorizationAwareCSRFProtect(CSRFProtect):
+    """Apply CSRF validation to browser requests, excluding header-authenticated clients."""
+
+    def protect(self) -> None:
+        authorization = request.headers.get('Authorization', '')
+        is_api_request = (
+            request.path == '/api'
+            or request.path.startswith(('/api/', '/vault/api/'))
+        )
+        if authorization.startswith(('Bearer ', 'Basic ')):
+            return
+        if is_api_request and not session.get('authenticated'):
+            return
+        super().protect()
+
+
+csrf = AuthorizationAwareCSRFProtect()
 
 
 def acquire_scheduler_lock(lock_file_path: str) -> IO[str] | None:
@@ -41,6 +62,17 @@ def create_app(config_class: type = Config) -> Flask:
     app = Flask(__name__, template_folder=template_path, static_folder=os.path.join(path, 'static'))
     app.url_map.strict_slashes = False
     app.config.from_object(config_class)
+    csrf.init_app(app)
+
+    is_production = os.environ.get('FLASK_ENV', '').lower() == 'production'
+    secret_is_ephemeral = bool(app.config.get('SECRET_KEY_IS_EPHEMERAL', False))
+    if config_class is not Config and 'SECRET_KEY' in config_class.__dict__:
+        secret_is_ephemeral = False
+    if is_production and secret_is_ephemeral:
+        app.logger.warning(
+            'SECRET_KEY is generated per process; configure a stable SECRET_KEY in production '
+            'to keep sessions valid across workers and restarts.'
+        )
 
     env_data_dir = os.environ.get('DATA_DIR')
     cfg_data_dir = app.config.get('DATA_DIR')
@@ -115,8 +147,6 @@ def create_app(config_class: type = Config) -> Flask:
                 'Mithril not reachable at %s — AI Chat and RAG disabled.', mithril_url,
             )
 
-    FeatureGate(settings.features).install(app)
-
     # Security: restrict CORS
     CORS(app, resources={r"/api/*": {"origins": os.environ.get('ALLOWED_ORIGINS', '*').split(',')}})
 
@@ -154,6 +184,7 @@ def create_app(config_class: type = Config) -> Flask:
     from blueprints.vault import vault_bp
 
     app.register_blueprint(auth_bp)
+    FeatureGate(settings.features).install(app)
     app.register_blueprint(catalog_bp)
     app.register_blueprint(data_bp)
     app.register_blueprint(connections_bp)
@@ -221,7 +252,7 @@ def create_app(config_class: type = Config) -> Flask:
     @app.route('/health')
     def health():
         from flask import jsonify
-        return jsonify({'status': 'ok', 'version': '0.1.0'})
+        return jsonify({'status': 'ok', 'version': get_package_version()})
 
     return app
 

@@ -172,11 +172,11 @@ class TestFeatureGate:
         assert 'action="/graph_analysis/"' not in query_results
         assert 'id="connection_id"' not in query_results
 
-    def test_feature_gate_precedes_global_authentication(self, app: Flask) -> None:
-        """Run feature checks before the login hook can redirect disabled routes."""
+    def test_api_authentication_precedes_feature_gating(self, app: Flask) -> None:
+        """Authenticate API requests before disabled-feature responses are returned."""
         handler_names = [handler.__name__ for handler in app.before_request_funcs[None]]
 
-        assert handler_names.index('gate_disabled_feature') < handler_names.index('require_login')
+        assert handler_names.index('require_login') < handler_names.index('gate_disabled_feature')
 
     def _features(self, **overrides: bool) -> FeatureSettings:
         """Create a feature settings object with modules enabled by default."""

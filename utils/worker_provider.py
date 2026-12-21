@@ -15,12 +15,17 @@ import subprocess
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 from logging_config import logger
 
 if TYPE_CHECKING:
-    from utils.app_settings import DockerWorkerSettings, ExternalWorkerSettings, WorkerSettings
+    from utils.app_settings import (
+        DockerWorkerSettings,
+        ExternalWorkerSettings,
+        WorkerSettings,
+    )
 
 
 class WorkerProviderError(Exception):
@@ -82,6 +87,28 @@ class WorkerProvider(ABC):
         k8s_delete_node_callback: Callable[[str], Any] | None = None,
     ) -> WorkerProvider:
         """Instantiate the configured WorkerProvider implementation from WorkerSettings."""
+        if settings is not None and settings.provider == 'python':
+            python_settings = settings.python
+            if python_settings.class_path is None:
+                raise WorkerProviderError('workers.python.class_path is required for provider "python".')
+            provider_class = PythonProviderLoader.load(python_settings.class_path)
+            try:
+                provider = provider_class(
+                    options=python_settings.options,
+                    auto_cleanup=settings.auto_cleanup,
+                    k8s_nodes_callback=k8s_nodes_callback,
+                    k8s_delete_node_callback=k8s_delete_node_callback,
+                )
+            except Exception as exc:
+                raise WorkerProviderError(
+                    f'Unable to initialize Python worker provider {python_settings.class_path!r}: {exc}',
+                ) from exc
+            if not isinstance(provider, WorkerProvider):
+                raise WorkerProviderError(
+                    f'Python worker provider {python_settings.class_path!r} did not create a WorkerProvider instance.',
+                )
+            return provider
+
         if settings is not None and settings.provider == "external":
             ext = settings.external
             return ExternalWorkerProvider(
@@ -99,6 +126,39 @@ class WorkerProvider(ABC):
             k8s_nodes_callback=k8s_nodes_callback,
             k8s_delete_node_callback=k8s_delete_node_callback,
         )
+
+
+class PythonProviderLoader:
+    """Import and validate a custom Python worker provider class."""
+
+    @staticmethod
+    def load(class_path: str) -> type[WorkerProvider]:
+        """Load a WorkerProvider subclass identified by ``module:Class``."""
+        if not isinstance(class_path, str) or not class_path.strip():
+            raise WorkerProviderError('Python worker provider class path must be a non-empty string.')
+        class_path = class_path.strip()
+        module_name, separator, class_name = class_path.partition(':')
+        if not separator or not module_name or not class_name or ':' in class_name:
+            raise WorkerProviderError(
+                f'Invalid Python worker provider path {class_path!r}; expected "module:Class".',
+            )
+        try:
+            module = import_module(module_name)
+        except Exception as exc:
+            raise WorkerProviderError(
+                f'Unable to import Python worker provider module {module_name!r}: {exc}',
+            ) from exc
+        try:
+            provider_class = getattr(module, class_name)
+        except AttributeError as exc:
+            raise WorkerProviderError(
+                f'Python worker provider class {class_name!r} was not found in module {module_name!r}.',
+            ) from exc
+        if not isinstance(provider_class, type) or not issubclass(provider_class, WorkerProvider):
+            raise WorkerProviderError(
+                f'Python worker provider {class_path!r} must be a subclass of WorkerProvider.',
+            )
+        return provider_class
 
 
 class DockerWorkerProvider(WorkerProvider):

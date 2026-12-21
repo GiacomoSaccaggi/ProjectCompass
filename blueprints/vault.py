@@ -40,6 +40,7 @@ def api_list():
 
 
 @vault_bp.route('/api/v1/secrets/<name>', methods=['GET'])
+@require_role('admin')
 def api_get(name: str):
     """Get a secret by name with decrypted, JSON-parsed value."""
     secret = VaultSecret.query.filter_by(name=name).first()
@@ -53,6 +54,7 @@ def api_get(name: str):
 
 
 @vault_bp.route('/api/v1/secrets/<name>', methods=['PUT'])
+@require_role('admin')
 def api_put(name: str):
     """Create or update a secret."""
     payload = request.get_json(silent=True) or {}
@@ -82,6 +84,7 @@ def api_put(name: str):
 
 
 @vault_bp.route('/api/v1/secrets/<name>', methods=['DELETE'])
+@require_role('admin')
 def api_delete(name: str):
     """Delete a secret."""
     secret = VaultSecret.query.filter_by(name=name).first()
@@ -117,7 +120,7 @@ def index():
 
 
 @vault_bp.route('/save', methods=['POST'])
-@require_role('admin', 'editor')
+@require_role('admin')
 def save():
     """Create or update a secret from the UI form."""
     name = request.form.get('name', '').strip()
@@ -146,7 +149,7 @@ def save():
 
 
 @vault_bp.route('/delete/<name>', methods=['POST'])
-@require_role('admin', 'editor')
+@require_role('admin')
 def delete(name: str):
     """Delete a secret from the UI."""
     secret = VaultSecret.query.filter_by(name=name).first()

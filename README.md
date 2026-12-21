@@ -2,9 +2,9 @@
 
 **Analysis catalog, execution engine, and data exploration platform.**
 
-> **Before deployment:** the current implementation has important authentication, container packaging and recovery limitations. Read [Security and current limitations](docs/kubernetes_console.html#security-and-current-limitations) before exposing the application or running workloads.
+> **Before deployment:** set a stable `SECRET_KEY`, review [Security](SECURITY.md), and configure persistent storage. `/api/health` is public; all other `/api/*` endpoints require a session, Basic, or Bearer credentials.
 >
-> **Full Documentation Portal:** Open [`index.html`](index.html) for the complete interactive **Nautical Command Deck** documentation suite (covering [Platform Overview](docs/overview.html), [User Guide](docs/user_guide.html), [Architecture](docs/architecture.html), [Core Classes](docs/core_classes.html), [Templates](docs/templates.html), [k0s Setup](docs/k0s_setup.html), [Kubernetes Console](docs/kubernetes_console.html), [Custom Worker Library](docs/worker_library.html), [API & CLI Reference](docs/routes.html), [Configuration](docs/configuration.html), and [Docker](docs/docker.html)).
+> **Full Documentation Portal:** Open [`index.html`](index.html) for the interactive documentation suite. For this release's assessment and provider implementation guide, see [Evaluation](docs/EVALUATION.md) and [Custom Worker Providers](docs/worker-providers.md).
 
 ![Overview](static/img/overview_page.png)
 
@@ -31,7 +31,10 @@ ProjectCompass is a Python-based tool for teams that produce data analyses. It s
 | ⏰ **Scheduler** | Schedule analyses with cron/interval triggers (APScheduler + SQLite persistence) |
 | 🤖 **AI Chat** | Ask questions about your data in natural language (Mithril — multi-model: Gemini, OpenAI, Anthropic, Groq, local GGUF) |
 | 🧠 **RAG per Analysis** | Per-project retrieval-augmented generation with code-aware chunking, hybrid search (dense + BM25), LLM reranking, guardrails, and source provenance |
-| 🔗 **REST API** | JSON endpoints with Bearer token authentication for external integrations |
+| 🔗 **REST API** | JSON endpoints protected by session, Basic, or Bearer authentication |
+| 🔐 **Credential Vault** | Encrypted secrets with admin-only value access and writes |
+| 🧪 **Experiments & Artifacts** | Optional versioned experiment metadata and run artifact storage |
+| 📈 **Flow SDK** | `compass_sdk.tracker` records metrics against the active run |
 | ☸️ **Kubernetes Console** | Read-only workers, Dockerfile-based K8s Job execution, runs and logs — flows live in the catalog |
 | 💻 **External CLI** | Control runs and schedules using HTTP Basic or Bearer authentication |
 | 👥 **Multi-User RBAC** | Admin, editor, viewer roles with user management |
@@ -46,11 +49,14 @@ ProjectCompass is a Python-based tool for teams that produce data analyses. It s
 
 ## Quick Start with Docker
 
-The public image can be started with the Compose file below. Review the [deployment limitations](docs/kubernetes_console.html#security-and-current-limitations), configure credentials, and mount `/app/data` for persistent state before relying on it:
+The public image can be started with the Compose file below. Configure a stable `SECRET_KEY` and mount `/app/data` for persistent state before relying on it:
 
 ```bash
 # Download the compose file
 curl -O https://raw.githubusercontent.com/GiacomoSaccaggi/ProjectCompass/main/docker-compose.public.yml
+
+# Configure a stable session key for this deployment
+export SECRET_KEY="$(openssl rand -hex 32)"
 
 # Start
 docker compose -f docker-compose.public.yml up -d
@@ -75,12 +81,12 @@ docker compose -f docker-compose.public.yml up -d
 
 ## Local Development
 
-The current dependency specification includes a machine-local package path; it must be changed to an approved portable package source before `uv sync` can work on another machine. Review `.env` and configure credentials before starting the application.
+The repository uses `pyproject.toml` and `uv.lock` as its dependency source; `scomp-link` is resolved from the package index. Python 3.12 is supported by the Docker image and project setup.
 
 ```bash
 git clone https://github.com/GiacomoSaccaggi/ProjectCompass.git
 cd ProjectCompass
-uv sync
+uv sync --frozen
 
 cp .env.example .env
 # Edit .env with your settings
@@ -109,13 +115,14 @@ uv run ruff check --fix .  # auto-fix
 
 ## Docker (Development)
 
-The default Compose file references a published image; a local build can be enabled in the file after the packaging issue described in the [deployment limitations](docs/kubernetes_console.html#security-and-current-limitations) is addressed:
+Build and start the application image from the repository:
 
 ```bash
-docker compose up -d
+export SECRET_KEY="$(openssl rand -hex 32)"
+docker compose up -d --build projectcompass
 ```
 
-This uses `docker-compose.yml` and may also load its development override. Review port mappings, the fixed container entrypoint and `/app/data` persistence as described in the operations guide.
+The image installs locked runtime dependencies and includes the Flow SDK. Set `SECRET_KEY` in the environment before running Compose; the Compose configuration intentionally has no predictable production default.
 
 See [DOCKER.md](DOCKER.md) for volumes, environment variables, health checks, and production settings.
 
@@ -123,7 +130,7 @@ See [DOCKER.md](DOCKER.md) for volumes, environment variables, health checks, an
 
 ## Workers & Execution
 
-ProjectCompass is the orchestrator and UI: structured analyses and Flow steps run as isolated Kubernetes Jobs on k0s workers, not as user scripts inside the web application container. The cloud-agnostic `WorkerProvider` abstraction can use existing Ready nodes, provision Docker k0s worker containers for a local/demo cluster, or delegate worker lifecycle to configured external scripts.
+ProjectCompass is the orchestrator and UI: structured analyses and Flow steps run as isolated Kubernetes Jobs on k0s workers, not as user scripts inside the web application container. The cloud-agnostic `WorkerProvider` abstraction can use existing Ready nodes, provision Docker k0s worker containers for a local/demo cluster, delegate lifecycle to external scripts, or load an operator-owned Python class.
 
 ### Docker k0s workers
 
@@ -138,7 +145,11 @@ The overlay passes the token as `PC_K0S_TOKEN_FILE`. Alternatively, configure `w
 
 Docker worker settings live under `workers` in `projectcompass.yaml` (see [`projectcompass.example.yaml`](projectcompass.example.yaml)). `workers.docker.network` defaults to `bridge`, which permits multiple managed workers; `host` networking is available but limited to one managed worker. Workers use `workers.docker.ready_timeout_seconds` (default `120`) to wait for Kubernetes readiness. `workers.auto_provision` enables provisioning and `workers.auto_cleanup` releases managed Docker or external workers only when no Flow is active. The old `workers.docker.auto_cleanup` key remains a compatibility alias.
 
-For infrastructure-managed workers, set `workers.provider: external` and configure `ensure_script`, `release_script`, and optionally `status_script`. Scripts receive worker count or node names through `PC_WORKER_COUNT` and `PC_WORKER_NODES`; their output is parsed as JSON or newline-delimited node names. Compass does not include provider-specific infrastructure integrations.
+For script-managed workers, set `workers.provider: external` and configure `ensure_script`, `release_script`, and optionally `status_script`. Scripts receive worker count or node names through `PC_WORKER_COUNT` and `PC_WORKER_NODES`; their output is parsed as JSON or newline-delimited node names. For an implementation in Python, set `workers.provider: python` and `workers.python.class_path: "package.module:ProviderClass"`; the class must inherit from `WorkerProvider`. See the [provider guide](docs/worker-providers.md), the [SSH example](examples/worker_providers/README.md), and the [skeleton](examples/worker_providers/skeleton_provider.py). No cloud-specific SDK integrations are bundled.
+
+### Flow metrics SDK
+
+Flow code can record metrics with `from compass_sdk import tracker` and `tracker.log_metric("accuracy", 0.94, step=1)`. The Docker image includes `compass_sdk.py`; Kubernetes Jobs receive `COMPASS_API_URL`, `COMPASS_RUN_ID`, and, when `API_AUTH_TOKEN` is configured, `COMPASS_API_TOKEN`. Set `COMPASS_PUBLIC_URL` to an address reachable from the worker pods when the default service URL is not correct.
 
 ### Connectors and data/artifact limits
 
@@ -216,7 +227,7 @@ ProjectCompass/
 
 ### Tech Stack
 
-- **Backend**: Flask 3.0, Flask-SQLAlchemy, Gunicorn, Python 3.13
+- **Backend**: Flask 3.0, Flask-SQLAlchemy, Gunicorn, Python 3.12
 - **Database**: SQLite with FTS5 full-text search
 - **Data**: DuckDB (in-memory SQL on CSV), pandas
 - **Visualization**: RAWGraphs via CDN, Chart.js, Plotly (via scomp-link)
@@ -234,24 +245,27 @@ ProjectCompass/
 
 ## Configuration
 
-All configuration is via environment variables (`.env` file):
+Configuration is available through the application YAML and environment variables (`.env` file):
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SECRET_KEY` | random | Flask session encryption key |
+| `SECRET_KEY` | random per process | Flask session key; set a stable random value in production |
 | `DATABASE_URL` | SQLite under `DATA_DIR` | SQLAlchemy database URI |
 | `DATA_DIR` | Project root locally; `/app/data` in the image | Persistent state root |
 | `ADMIN_USERNAME` | `admin` | Default admin username |
 | `ADMIN_PASSWORD_HASH` | *(empty)* | Werkzeug-hashed password |
 | `PORT` | `5000` | Server port |
 | `FLASK_DEBUG` | `False` | Debug mode |
-| `API_AUTH_TOKEN` | *(empty)* | Optional static Bearer token |
+| `API_AUTH_TOKEN` | *(empty)* | Optional administrative static Bearer token; protect as a secret |
+| `COMPASS_PUBLIC_URL` | `http://projectcompass:8080` | Application URL reachable from flow Job pods |
 | `USE_GIT_SYNC` | `False` | Optional Git synchronization; see credential warning in the operations guide |
 | `MITHRIL_HOST` | `http://localhost:16180` | Mithril LLM endpoint |
 | `MITHRIL_EMBED_MODEL` | `gemini-embedding-exp-03-07` | Embedding model for RAG |
 | `MITHRIL_RERANK_MODEL` | `gemini-2.5-flash` | Reranking model for RAG |
 | `RAG_EMBED_BACKEND` | `local` | Embedding backend: `local` (E5, zero cost) or `mithril` (cloud) |
 | `ALLOWED_ORIGINS` | `*` | CORS allowed origins |
+
+When setting a Werkzeug password hash in a Compose `.env` file, enclose the value in single quotes so its `$` characters are not treated as variable references.
 
 ### Generate a password hash
 
@@ -263,7 +277,7 @@ uv run python -c "from werkzeug.security import generate_password_hash; print(ge
 
 ## REST API
 
-The application supports session, HTTP Basic and Bearer authentication. Some legacy `/api/*` endpoints are accessible without credentials; protect the whole application behind an authenticated gateway. See the [external API and CLI reference](docs/routes.html#external-cli-reference) for authentication, JSON negotiation, operational endpoints and limitations.
+The application supports session, HTTP Basic and Bearer authentication. Every `/api/*` endpoint except `/api/health` requires credentials and returns JSON `401` for unauthenticated requests. Browser form submissions use CSRF tokens; API requests authenticated with an `Authorization` header are exempt from browser CSRF validation. See the [external API and CLI reference](docs/routes.html#external-cli-reference) for endpoint details.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -278,6 +292,11 @@ The application supports session, HTTP Basic and Bearer authentication. Some leg
 | GET | `/api/metrics` | System metrics; protect externally |
 | POST | `/api/tokens` | Create new API token |
 | DELETE | `/api/tokens/<id>` | Revoke API token |
+| GET | `/vault/api/v1/secrets` | List secret names and descriptions (authenticated) |
+| GET | `/vault/api/v1/secrets/<name>` | Read a decrypted secret (admin only) |
+| PUT / DELETE | `/vault/api/v1/secrets/<name>` | Create/update or delete a secret (admin only) |
+| `/api/v1/experiments/*` | — | Experiment metadata (requires the `experiments` feature) |
+| `/api/v1/artifacts/*` | — | Run artifact storage (requires the `artifacts` feature) |
 | GET | `/health` | Application health check |
 | POST | `/rag/build/<name>` | Build RAG index for an analysis |
 | GET | `/rag/status/<name>` | Get RAG index status |
@@ -288,11 +307,13 @@ The application supports session, HTTP Basic and Bearer authentication. Some leg
 ### Example
 
 ```bash
-# List all analyses; protect this endpoint externally
-curl http://localhost:8080/api/analyses
+# List analyses with a static Bearer token
+curl http://localhost:8080/api/analyses \
+  -H "Authorization: Bearer YOUR_API_TOKEN"
 
 # Search analyses
-curl 'http://localhost:8080/api/analyses?q=example&product=Research'
+curl 'http://localhost:8080/api/analyses?q=example&product=Research' \
+  -H "Authorization: Bearer YOUR_API_TOKEN"
 
 # Query data with Bearer token
 curl -X POST http://localhost:8080/api/query \

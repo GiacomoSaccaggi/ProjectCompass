@@ -21,9 +21,11 @@ services:
     ports:
       - "${PC_PORT:-8080}:8080"
     environment:
-      - SECRET_KEY=${SECRET_KEY:-change-me-to-a-random-string}
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY to a stable random value}
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD_HASH=${ADMIN_PASSWORD_HASH:-}
+      - API_AUTH_TOKEN=${API_AUTH_TOKEN:-}
+      - COMPASS_PUBLIC_URL=${COMPASS_PUBLIC_URL:-http://projectcompass:8080}
       - PORT=8080
       - MITHRIL_HOST=http://mithril:16180
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-*}
